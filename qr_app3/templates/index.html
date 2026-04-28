@@ -1,0 +1,889 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sistema de Acceso</title>
+  <script src="https://unpkg.com/html5-qrcode"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0a0a0f;
+      --surface: #111118;
+      --surface2: #1a1a24;
+      --border: #2a2a3a;
+      --text: #e8e8f0;
+      --muted: #6b6b80;
+      --accent-v: #00d4aa;   /* visitante - verde agua */
+      --accent-e: #4f8ef7;   /* empleado - azul */
+      --accent-p: #f7a44f;   /* paquetería - naranja */
+      --ok: #22c55e;
+      --err: #ef4444;
+    }
+
+    body {
+      font-family: 'DM Mono', monospace;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* ---- HEADER ---- */
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 24px 40px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+    }
+
+    .logo {
+      font-family: 'Syne', sans-serif;
+      font-weight: 800;
+      font-size: 1.4rem;
+      letter-spacing: -0.03em;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .logo-dot {
+      width: 10px; height: 10px;
+      border-radius: 50%;
+      background: var(--accent-e);
+      box-shadow: 0 0 12px var(--accent-e);
+      animation: pulse 2s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.5; transform: scale(0.8); }
+    }
+
+    .datetime {
+      font-size: 0.75rem;
+      color: var(--muted);
+    }
+
+    /* ---- TABS ---- */
+    .tabs {
+      display: flex;
+      gap: 0;
+      padding: 32px 40px 0;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .tab {
+      padding: 14px 28px;
+      font-family: 'Syne', sans-serif;
+      font-weight: 700;
+      font-size: 0.85rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      cursor: pointer;
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      border-bottom: 3px solid transparent;
+      transition: all 0.2s;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      position: relative;
+      top: 1px;
+    }
+
+    .tab:hover { color: var(--text); }
+
+    .tab.active-v { color: var(--accent-v); border-bottom-color: var(--accent-v); }
+    .tab.active-e { color: var(--accent-e); border-bottom-color: var(--accent-e); }
+    .tab.active-p { color: var(--accent-p); border-bottom-color: var(--accent-p); }
+
+    .tab-icon { font-size: 1.1rem; }
+
+    /* ---- PANELS ---- */
+    .panel { display: none; padding: 40px; animation: fadeIn 0.3s ease; }
+    .panel.visible { display: block; }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .panel-title {
+      font-family: 'Syne', sans-serif;
+      font-size: 1.8rem;
+      font-weight: 800;
+      margin-bottom: 6px;
+    }
+
+    .panel-sub {
+      color: var(--muted);
+      font-size: 0.8rem;
+      margin-bottom: 36px;
+    }
+
+    /* ---- VISITANTE ---- */
+    .video-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+      gap: 20px;
+    }
+
+    .video-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+      transition: transform 0.2s, border-color 0.2s;
+    }
+
+    .video-card:hover {
+      transform: translateY(-3px);
+      border-color: var(--accent-v);
+    }
+
+    .video-thumb {
+      width: 100%;
+      aspect-ratio: 16/9;
+      background: var(--surface2);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 2.5rem;
+      cursor: pointer;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .video-thumb::after {
+      content: '▶';
+      position: absolute;
+      width: 56px; height: 56px;
+      background: rgba(0,0,0,0.7);
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1rem;
+      color: white;
+      transition: transform 0.2s;
+    }
+
+    .video-card:hover .video-thumb::after { transform: scale(1.1); }
+
+    .video-info { padding: 16px; }
+    .video-info h3 {
+      font-family: 'Syne', sans-serif;
+      font-weight: 700;
+      font-size: 0.95rem;
+      margin-bottom: 4px;
+    }
+    .video-info p { font-size: 0.75rem; color: var(--muted); }
+
+    /* VIDEO MODAL */
+    .modal-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.9);
+      z-index: 999;
+      align-items: center;
+      justify-content: center;
+    }
+    .modal-overlay.open { display: flex; }
+    .modal-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 24px;
+      width: 90%;
+      max-width: 800px;
+    }
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 16px;
+    }
+    .modal-header h2 { font-family: 'Syne', sans-serif; font-weight: 700; }
+    .modal-close {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      width: 36px; height: 36px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 1.1rem;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .modal-close:hover { background: var(--err); }
+    .modal-video {
+      width: 100%;
+      aspect-ratio: 16/9;
+      border-radius: 8px;
+      border: none;
+    }
+
+    /* ---- EMPLEADOS ---- */
+    .scanner-area {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 32px;
+      align-items: start;
+    }
+
+    @media(max-width: 768px) {
+      .scanner-area { grid-template-columns: 1fr; }
+      .tabs { padding: 20px 16px 0; }
+      .panel { padding: 24px 16px; }
+      header { padding: 16px; }
+    }
+
+    .scanner-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 24px;
+    }
+
+    .scanner-box h3 {
+      font-family: 'Syne', sans-serif;
+      font-weight: 700;
+      margin-bottom: 16px;
+      font-size: 1rem;
+    }
+
+    #reader-emp {
+      width: 100%;
+      border-radius: 8px;
+      overflow: hidden;
+    }
+
+    .result-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 28px;
+      min-height: 280px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      text-align: center;
+      transition: border-color 0.3s;
+    }
+
+    .result-card.ok-state { border-color: var(--ok); }
+    .result-card.err-state { border-color: var(--err); }
+
+    .result-icon {
+      font-size: 3rem;
+      margin-bottom: 16px;
+    }
+
+    .result-status {
+      font-family: 'Syne', sans-serif;
+      font-weight: 800;
+      font-size: 1.6rem;
+      margin-bottom: 8px;
+    }
+
+    .result-status.ok { color: var(--ok); }
+    .result-status.err { color: var(--err); }
+
+    .result-detail {
+      font-size: 0.8rem;
+      color: var(--muted);
+      line-height: 1.6;
+    }
+
+    .info-row {
+      width: 100%;
+      background: var(--surface2);
+      border-radius: 8px;
+      padding: 10px 14px;
+      margin-top: 10px;
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.78rem;
+    }
+
+    .info-label { color: var(--muted); }
+    .info-value { color: var(--text); font-weight: 500; }
+
+    .idle-text {
+      color: var(--muted);
+      font-size: 0.82rem;
+      text-align: center;
+      line-height: 1.8;
+    }
+
+    /* ---- PAQUETERÍA ---- */
+    .form-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 24px;
+    }
+
+    @media(max-width: 640px) {
+      .form-grid { grid-template-columns: 1fr; }
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .field.full { grid-column: 1 / -1; }
+
+    label {
+      font-size: 0.72rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    input, select, textarea {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px 14px;
+      color: var(--text);
+      font-family: 'DM Mono', monospace;
+      font-size: 0.88rem;
+      outline: none;
+      transition: border-color 0.2s;
+      width: 100%;
+    }
+
+    input:focus, select:focus, textarea:focus {
+      border-color: var(--accent-p);
+    }
+
+    select option { background: var(--surface2); }
+
+    textarea { resize: vertical; min-height: 80px; }
+
+    .qr-scan-inline {
+      background: var(--surface2);
+      border: 1px dashed var(--border);
+      border-radius: 8px;
+      padding: 16px;
+      margin-top: 8px;
+      cursor: pointer;
+      text-align: center;
+      font-size: 0.78rem;
+      color: var(--muted);
+      transition: border-color 0.2s, color 0.2s;
+    }
+
+    .qr-scan-inline:hover {
+      border-color: var(--accent-p);
+      color: var(--accent-p);
+    }
+
+    #reader-pkg {
+      width: 100%;
+      border-radius: 8px;
+      overflow: hidden;
+      max-height: 0;
+      transition: max-height 0.4s;
+    }
+
+    #reader-pkg.open { max-height: 400px; }
+
+    .btn {
+      padding: 14px 28px;
+      border: none;
+      border-radius: 8px;
+      font-family: 'Syne', sans-serif;
+      font-weight: 700;
+      font-size: 0.88rem;
+      letter-spacing: 0.05em;
+      cursor: pointer;
+      transition: opacity 0.2s, transform 0.15s;
+    }
+
+    .btn:hover { opacity: 0.85; transform: translateY(-1px); }
+    .btn:active { transform: translateY(0); }
+
+    .btn-v { background: var(--accent-v); color: #000; }
+    .btn-e { background: var(--accent-e); color: #fff; }
+    .btn-p { background: var(--accent-p); color: #000; }
+    .btn-ghost {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+
+    .form-actions {
+      display: flex;
+      gap: 12px;
+      justify-content: flex-end;
+      margin-top: 8px;
+    }
+
+    /* Packages list */
+    .pkg-list {
+      margin-top: 40px;
+      border-top: 1px solid var(--border);
+      padding-top: 32px;
+    }
+
+    .pkg-list h3 {
+      font-family: 'Syne', sans-serif;
+      font-weight: 700;
+      margin-bottom: 16px;
+    }
+
+    .pkg-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.8rem;
+    }
+
+    .pkg-table th {
+      text-align: left;
+      padding: 10px 14px;
+      color: var(--muted);
+      letter-spacing: 0.07em;
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .pkg-table td {
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+    }
+
+    .pkg-table tr:last-child td { border-bottom: none; }
+    .pkg-table tr:hover td { background: var(--surface); }
+
+    .badge {
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: 20px;
+      font-size: 0.7rem;
+      font-weight: 500;
+    }
+
+    .badge-pendiente { background: rgba(247,164,79,0.15); color: var(--accent-p); }
+    .badge-entregado { background: rgba(34,197,94,0.15); color: var(--ok); }
+
+    /* Notifications */
+    .toast {
+      position: fixed;
+      bottom: 32px;
+      right: 32px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px 20px;
+      font-size: 0.82rem;
+      z-index: 9999;
+      transform: translateY(80px);
+      opacity: 0;
+      transition: all 0.3s;
+      max-width: 320px;
+    }
+
+    .toast.show {
+      transform: translateY(0);
+      opacity: 1;
+    }
+
+    .toast.ok-toast { border-color: var(--ok); }
+    .toast.err-toast { border-color: var(--err); }
+  </style>
+</head>
+<body>
+
+  <!-- HEADER -->
+  <header>
+    <div class="logo">
+      <div class="logo-dot"></div>
+      ACCESO / CTRL
+    </div>
+    <div class="datetime" id="clock"></div>
+  </header>
+
+  <!-- TABS -->
+  <div class="tabs">
+    <button class="tab active-v" id="tab-v" onclick="switchTab('v')">
+      <span class="tab-icon">👁</span> Visitante
+    </button>
+    <button class="tab" id="tab-e" onclick="switchTab('e')">
+      <span class="tab-icon">🪪</span> Empleados
+    </button>
+    <button class="tab" id="tab-p" onclick="switchTab('p')">
+      <span class="tab-icon">📦</span> Paquetería
+    </button>
+  </div>
+
+  <!-- ===== PANEL VISITANTE ===== -->
+  <div class="panel visible" id="panel-v">
+    <div class="panel-title" style="color:var(--accent-v)">Zona Visitantes</div>
+    <div class="panel-sub">Bienvenido — Accede a los vídeos informativos disponibles</div>
+
+    <div class="video-grid" id="videoGrid"></div>
+  </div>
+
+  <!-- ===== PANEL EMPLEADOS ===== -->
+  <div class="panel" id="panel-e">
+    <div class="panel-title" style="color:var(--accent-e)">Verificación de Empleados</div>
+    <div class="panel-sub">Escanea el QR del empleado para verificar su identidad</div>
+
+    <div class="scanner-area">
+      <div class="scanner-box">
+        <h3>📷 Escáner QR</h3>
+        <div id="reader-emp"></div>
+      </div>
+
+      <div class="result-card" id="empResult">
+        <div class="idle-text">
+          🔍<br><br>
+          Esperando escaneo...<br>
+          <span style="opacity:0.5;font-size:0.72rem">Apunta la cámara al código QR del empleado</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== PANEL PAQUETERÍA ===== -->
+  <div class="panel" id="panel-p">
+    <div class="panel-title" style="color:var(--accent-p)">Registro de Paquetería</div>
+    <div class="panel-sub">Registra los datos del paquete y del destinatario</div>
+
+    <div class="form-grid">
+      <div class="field">
+        <label>Identidad del portador</label>
+        <input type="text" id="pkg-identidad" placeholder="Nombre completo / NIF">
+      </div>
+
+      <div class="field">
+        <label>QR del portador (opcional)</label>
+        <div class="qr-scan-inline" onclick="togglePkgScanner()">
+          📷 Escanear QR — <span id="pkgQrVal">sin escanear</span>
+        </div>
+        <div id="reader-pkg"></div>
+      </div>
+
+      <div class="field">
+        <label>Origen</label>
+        <input type="text" id="pkg-origen" placeholder="Empresa / dirección de origen">
+      </div>
+
+      <div class="field">
+        <label>Destino</label>
+        <input type="text" id="pkg-destino" placeholder="Departamento / persona destino">
+      </div>
+
+      <div class="field">
+        <label>Tipo de paquete</label>
+        <select id="pkg-tipo">
+          <option value="">— Seleccionar —</option>
+          <option>Documentación</option>
+          <option>Material de oficina</option>
+          <option>Equipamiento técnico</option>
+          <option>Mensajería urgente</option>
+          <option>Otro</option>
+        </select>
+      </div>
+
+      <div class="field">
+        <label>Prioridad</label>
+        <select id="pkg-prioridad">
+          <option value="normal">Normal</option>
+          <option value="urgente">Urgente</option>
+          <option value="confidencial">Confidencial</option>
+        </select>
+      </div>
+
+      <div class="field full">
+        <label>Observaciones</label>
+        <textarea id="pkg-notas" placeholder="Notas adicionales, condiciones especiales..."></textarea>
+      </div>
+
+      <div class="field full form-actions">
+        <button class="btn btn-ghost" onclick="resetPkgForm()">Limpiar</button>
+        <button class="btn btn-p" onclick="registrarPaquete()">Registrar Paquete</button>
+      </div>
+    </div>
+
+    <!-- Lista de paquetes -->
+    <div class="pkg-list">
+      <h3>📋 Paquetes registrados hoy</h3>
+      <table class="pkg-table">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Portador</th>
+            <th>Origen</th>
+            <th>Destino</th>
+            <th>Tipo</th>
+            <th>Hora</th>
+            <th>Estado</th>
+          </tr>
+        </thead>
+        <tbody id="pkgTableBody">
+          <tr><td colspan="7" style="color:var(--muted);text-align:center;padding:24px">Sin registros hoy</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Modal vídeo -->
+  <div class="modal-overlay" id="videoModal">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h2 id="modalTitle">Vídeo</h2>
+        <button class="modal-close" onclick="closeModal()">✕</button>
+      </div>
+      <iframe class="modal-video" id="modalIframe" src="" allowfullscreen></iframe>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div class="toast" id="toast"></div>
+
+<script>
+  // ---- CLOCK ----
+  function updateClock() {
+    const now = new Date();
+    document.getElementById('clock').textContent =
+      now.toLocaleDateString('es-ES', { weekday:'short', day:'2-digit', month:'short' }) +
+      ' — ' + now.toLocaleTimeString('es-ES', { hour:'2-digit', minute:'2-digit', second:'2-digit' });
+  }
+  setInterval(updateClock, 1000);
+  updateClock();
+
+  // ---- TABS ----
+  function switchTab(tab) {
+    ['v','e','p'].forEach(t => {
+      document.getElementById(`panel-${t}`).classList.remove('visible');
+      const btn = document.getElementById(`tab-${t}`);
+      btn.classList.remove(`active-${t}`);
+    });
+    document.getElementById(`panel-${tab}`).classList.add('visible');
+    document.getElementById(`tab-${tab}`).classList.add(`active-${tab}`);
+
+    if (tab === 'e') initEmpScanner();
+    if (tab === 'p') { /* scanner on demand */ }
+  }
+
+  // ---- TOAST ----
+  function showToast(msg, type = 'ok') {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.className = `toast ${type}-toast show`;
+    setTimeout(() => t.classList.remove('show'), 3500);
+  }
+
+  // ============================
+  // PANEL VISITANTE — VÍDEOS
+  // ============================
+  const VIDEOS = [
+    { id: 'dQw4w9WgXcQ', title: 'Bienvenida a las instalaciones', desc: 'Tour por el edificio y normas básicas' },
+    { id: 'ScMzIvxBSi4', title: 'Protocolo de seguridad', desc: 'Salidas de emergencia y puntos de reunión' },
+    { id: 'ZZ5LpwO-An4', title: 'Política de visitas', desc: 'Normativa interna para visitantes' },
+    { id: 'M7lc1UVf-VE', title: 'Nuestros servicios', desc: 'Conoce los departamentos disponibles' },
+  ];
+
+  function renderVideos() {
+    const grid = document.getElementById('videoGrid');
+    grid.innerHTML = VIDEOS.map((v, i) => `
+      <div class="video-card" onclick="openVideo('${v.id}','${v.title}')">
+        <div class="video-thumb" style="background:hsl(${i*60+160},20%,14%)">
+          <img src="https://img.youtube.com/vi/${v.id}/mqdefault.jpg"
+               style="width:100%;height:100%;object-fit:cover;opacity:0.8"
+               onerror="this.style.display='none'">
+        </div>
+        <div class="video-info">
+          <h3>${v.title}</h3>
+          <p>${v.desc}</p>
+        </div>
+      </div>
+    `).join('');
+  }
+
+  function openVideo(id, title) {
+    document.getElementById('modalTitle').textContent = title;
+    document.getElementById('modalIframe').src = `https://www.youtube.com/embed/${id}?autoplay=1`;
+    document.getElementById('videoModal').classList.add('open');
+  }
+
+  function closeModal() {
+    document.getElementById('videoModal').classList.remove('open');
+    document.getElementById('modalIframe').src = '';
+  }
+
+  renderVideos();
+
+  // ============================
+  // PANEL EMPLEADOS
+  // ============================
+  let empScannerRunning = false;
+  let empScanner = null;
+
+  function initEmpScanner() {
+    if (empScannerRunning) return;
+    empScanner = new Html5Qrcode("reader-emp");
+    Html5Qrcode.getCameras().then(devices => {
+      if (devices && devices.length) {
+        empScanner.start(
+          devices[0].id,
+          { fps: 10, qrbox: 220 },
+          (qrText) => {
+            validarEmpleado(qrText);
+          }
+        );
+        empScannerRunning = true;
+      }
+    }).catch(err => console.error("Cámara:", err));
+  }
+
+  function validarEmpleado(qr) {
+    fetch("/validar", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ qr })
+    })
+    .then(r => r.json())
+    .then(data => {
+      const card = document.getElementById('empResult');
+      if (data.status === 'OK') {
+        card.className = 'result-card ok-state';
+        card.innerHTML = `
+          <div class="result-icon">✅</div>
+          <div class="result-status ok">VERIFICADO</div>
+          <div class="result-detail">Acceso concedido</div>
+          <div class="info-row"><span class="info-label">NOMBRE</span><span class="info-value">${data.mensaje.split(' (')[0]}</span></div>
+          <div class="info-row"><span class="info-label">ROL</span><span class="info-value">${data.rol}</span></div>
+          <div class="info-row"><span class="info-label">QR</span><span class="info-value" style="font-size:0.7rem">${qr}</span></div>
+          <div class="info-row"><span class="info-label">HORA</span><span class="info-value">${new Date().toLocaleTimeString('es-ES')}</span></div>
+        `;
+        showToast(`✅ ${data.mensaje} — Acceso concedido`, 'ok');
+      } else {
+        card.className = 'result-card err-state';
+        card.innerHTML = `
+          <div class="result-icon">🚫</div>
+          <div class="result-status err">DENEGADO</div>
+          <div class="result-detail">${data.mensaje}</div>
+          <div class="info-row"><span class="info-label">QR</span><span class="info-value" style="font-size:0.7rem">${qr}</span></div>
+          <div class="info-row"><span class="info-label">HORA</span><span class="info-value">${new Date().toLocaleTimeString('es-ES')}</span></div>
+        `;
+        showToast(`🚫 ${data.mensaje}`, 'err');
+      }
+    })
+    .catch(() => showToast('Error de conexión con el servidor', 'err'));
+  }
+
+  // ============================
+  // PANEL PAQUETERÍA
+  // ============================
+  let pkgScannerRunning = false;
+  let pkgScanner = null;
+  let packages = [];
+  let pkgCounter = 1;
+
+  function togglePkgScanner() {
+    const el = document.getElementById('reader-pkg');
+    if (pkgScannerRunning) {
+      pkgScanner.stop();
+      pkgScannerRunning = false;
+      el.classList.remove('open');
+      return;
+    }
+    el.classList.add('open');
+    pkgScanner = new Html5Qrcode("reader-pkg");
+    Html5Qrcode.getCameras().then(devices => {
+      if (devices && devices.length) {
+        pkgScanner.start(
+          devices[0].id,
+          { fps: 10, qrbox: 180 },
+          (qrText) => {
+            document.getElementById('pkgQrVal').textContent = qrText.substring(0, 20) + '...';
+            document.getElementById('pkg-identidad').value = qrText;
+            pkgScanner.stop();
+            pkgScannerRunning = false;
+            el.classList.remove('open');
+            showToast('QR del portador escaneado', 'ok');
+          }
+        );
+        pkgScannerRunning = true;
+      }
+    }).catch(err => console.error(err));
+  }
+
+  function registrarPaquete() {
+    const identidad = document.getElementById('pkg-identidad').value.trim();
+    const origen = document.getElementById('pkg-origen').value.trim();
+    const destino = document.getElementById('pkg-destino').value.trim();
+    const tipo = document.getElementById('pkg-tipo').value;
+    const prioridad = document.getElementById('pkg-prioridad').value;
+    const notas = document.getElementById('pkg-notas').value.trim();
+
+    if (!identidad || !origen || !destino) {
+      showToast('⚠️ Rellena los campos obligatorios', 'err');
+      return;
+    }
+
+    const pkg = {
+      id: pkgCounter++,
+      identidad, origen, destino, tipo, prioridad, notas,
+      hora: new Date().toLocaleTimeString('es-ES', { hour:'2-digit', minute:'2-digit' }),
+      estado: 'pendiente'
+    };
+
+    packages.unshift(pkg);
+    renderPkgTable();
+    resetPkgForm();
+    showToast(`📦 Paquete #${pkg.id} registrado`, 'ok');
+
+    // También lo enviamos al backend si hay endpoint
+    fetch('/registrar_paquete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(pkg)
+    }).catch(() => {}); // silencio si no existe el endpoint aún
+  }
+
+  function renderPkgTable() {
+    const tbody = document.getElementById('pkgTableBody');
+    if (packages.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="7" style="color:var(--muted);text-align:center;padding:24px">Sin registros hoy</td></tr>`;
+      return;
+    }
+    tbody.innerHTML = packages.map(p => `
+      <tr>
+        <td style="color:var(--muted)">#${p.id}</td>
+        <td>${p.identidad}</td>
+        <td>${p.origen}</td>
+        <td>${p.destino}</td>
+        <td>${p.tipo || '—'}</td>
+        <td>${p.hora}</td>
+        <td><span class="badge badge-${p.estado === 'entregado' ? 'entregado' : 'pendiente'}">${p.estado}</span></td>
+      </tr>
+    `).join('');
+  }
+
+  function resetPkgForm() {
+    ['pkg-identidad','pkg-origen','pkg-destino','pkg-notas'].forEach(id =>
+      document.getElementById(id).value = ''
+    );
+    document.getElementById('pkg-tipo').value = '';
+    document.getElementById('pkg-prioridad').value = 'normal';
+    document.getElementById('pkgQrVal').textContent = 'sin escanear';
+  }
+</script>
+</body>
+</html>
